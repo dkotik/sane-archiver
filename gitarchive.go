@@ -23,7 +23,7 @@ func GitBranchList(path string) ([]string, error) {
 	cmd.Dir = path
 	out, err := cmd.Output()
 	if err == nil {
-		for _, branch := range strings.Split(string(out), "\n") {
+		for branch := range strings.SplitSeq(string(out), "\n") {
 			if len(branch) > 0 {
 				result = append(result, branch)
 				// log.Println(`adding`, branch, `|`)

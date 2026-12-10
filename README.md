@@ -1,21 +1,12 @@
-The Alpha is on github, do I really want to share this with the whole world? Especially the new features.
+# Sane Archiver (Deprecated)
 
-# Sane Archiver Alpha
+**This is the author's first open source project. The following tools are far superior and must be used instead of the Sane Archiver:**
 
-[![Go Report Card](https://goreportcard.com/badge/github.com/dkotik/sane-archiver)](https://goreportcard.com/report/github.com/dkotik/sane-archiver)
+- [Vykar](https://github.com/borgbase/vykar)
+- [Kopia](https://github.com/kopia/kopia)
+- [Age](https://github.com/filosottile/age)
 
-Sane Archiver is a simple command line utility for making encrypted archives. Rsync is [still one of the most common tools](https://www.tecmint.com/linux-system-backup-tools/) for making and moving backups, which indicates the need for a simpler tool that builds encrypted archives and integrates well with other command line tools. Sane Archive follows Linux philosophy and draws inspiration from [WireGuard](https://www.wireguard.com/) by making user choices limited. Future releases of Sane Archiver will not be backwards-compatible, although the ability to decrypt archives made by previous versions will be maintained, mostly. This program is distributed under the [Apache License Version 2.0](LICENSE). This is the author's first free open source project.
-
-## Installation
-
-With Go and git installed:
-
-```bash
-go version  # verify that Go Lang is installed
-git clone https://github.com/dkotik/sane-archiver.git
-cd sane-archiver
-sudo make linux install
-```
+Sane Archiver is a simple command line utility for making encrypted archives. Rsync is [still one of the most common tools](https://www.tecmint.com/linux-system-backup-tools/) for making and moving backups, which indicates the need for a simpler tool that builds encrypted archives and integrates well with other command line tools.
 
 ## Usage
 
@@ -37,14 +28,6 @@ sane-archiver --help [keygen|pack|unpack]
        --output defaults to {year}-{month}-{day}-{md5}.[sane1|zip]
        --key [PUBLICKEY] defaults to $ENV[SaneArchiverPublicKey]
        --warn defaults to 2, issuing a warning under 2GB of free space
-
-<!-- The path to newly created archive is printed into os.Stdout. The log of the creation process and any warnings or errors are printed into os.Stderr. This simplifies the creation of recipes that log to a certain file or notify you by email when archives are created or upload created files:
-
-```bash
-sane-archiver --key [PUBLICKEY] [FILE|DIRECTORY] 2>>report.log
-sane-archiver --key [PUBLICKEY] [FILE|DIRECTORY] 2>>&1 | tee report.log | mail -s "Email subject" me@mymail.com
-sane-archiver --key [PUBLICKEY] [FILE|DIRECTORY] 2>>report.log && aws s3 [DIRECTORY] sync s3://bucket...
-``` -->
 
 **Pro tip:** If you type one space character before running a terminal command, that command will not be recorded in your bash history. This can help protect your keys from prying eyes.
 
@@ -83,6 +66,4 @@ sane-archiver --key [PUBLICKEY] [FILE|DIRECTORY] 2>>report.log && aws s3 [DIRECT
 
 ## License
 
-Sane Archiver is distributed under Apache License. The author would also like to add the SQLite blessing:
-
-> May you do good and not evil. May you find forgiveness for yourself and forgive others. May you share freely, never taking more than you give.
+Sane Archiver is distributed under Apache License.

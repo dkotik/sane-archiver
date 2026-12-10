@@ -3,11 +3,12 @@ package armor
 import (
 	"encoding/binary"
 	"hash"
+	"hash/crc32"
 	"io"
 )
 
 const (
-	// ShardLimit is constrained by klauspost/reedsolomon limit.
+	// ShardLimit is constrained by the Reed-Solomon implementation limit.
 	ShardLimit = 256
 )
 
@@ -18,50 +19,73 @@ type ShardEncoder struct {
 }
 
 func NewShardEncoder(w io.Writer, checkSum hash.Hash32, prefill *ShardTag) (s *ShardEncoder) {
+	if checkSum == nil {
+		checkSum = crc32.New(tablePolynomial)
+	}
 	s = &ShardEncoder{
 		w: w,
 		c: checkSum,
 	}
 
-	if prefill == nil {
-		prefill = &ShardTag{}
+	tag := ShardTag{}
+	if prefill != nil {
+		tag = *prefill
 	}
-	if prefill.Version == 0 {
-		prefill.Version = Version
+	if tag.Version == 0 {
+		tag.Version = Version
 	}
-	prefill.Write(s.tag[:])
+	_, _ = tag.Write(s.tag[:])
 	return
 }
 
 func (s *ShardEncoder) Write(b []byte) (n int, err error) {
 	n, err = s.w.Write(b)
-	if n > 0 {
-		s.c.Sum(b[:n])
+	if n < 0 || n > len(b) {
+		return 0, io.ErrShortWrite
 	}
-	return
+	if n > 0 {
+		hashed, hashErr := s.c.Write(b[:n])
+		if hashErr != nil {
+			return n, hashErr
+		}
+		if hashed != n {
+			return n, io.ErrShortWrite
+		}
+	}
+	if err == nil && n < len(b) {
+		err = io.ErrShortWrite
+	}
+	return n, err
 }
 
-// Seal writes tag and checksum.
-func (s *ShardEncoder) Seal() (err error) {
-	_, err = s.Write(s.tag[:])
-	if err != nil {
-		return
+// Seal writes the tag followed by a checksum of the shard payload.
+func (s *ShardEncoder) Seal() error {
+	if _, err := writeFull(s.w, s.tag[:]); err != nil {
+		return err
 	}
 
 	var checkSumBytes [4]byte
 	binary.BigEndian.PutUint32(checkSumBytes[:], s.c.Sum32())
+	if _, err := writeFull(s.w, checkSumBytes[:]); err != nil {
+		return err
+	}
 	s.c.Reset()
-	_, err = s.w.Write(checkSumBytes[:])
-	return
+	return nil
 }
 
-// SetBlockSequence updates tag with a new block sequence.
+// SetBlockSequence updates the tag with a new block sequence and checksum.
 func (s *ShardEncoder) SetBlockSequence(n uint64) {
 	binary.BigEndian.PutUint64(
 		s.tag[shardTagBlockSequencePosition:shardTagShardSequencePosition], n)
+	s.refreshTagChecksum()
 }
 
-// SetShardSequence updates tag with a new shard sequence.
+// SetShardSequence updates the tag with a new shard sequence and checksum.
 func (s *ShardEncoder) SetShardSequence(n uint8) {
-	s.tag[shardTagShardSequencePosition] = byte(n)
+	binary.BigEndian.PutUint16(s.tag[shardTagShardSequencePosition:shardTagChecksumPosition], uint16(n))
+	s.refreshTagChecksum()
+}
+
+func (s *ShardEncoder) refreshTagChecksum() {
+	copy(s.tag[shardTagChecksumPosition:], Hash(s.tag[:shardTagChecksumPosition]))
 }

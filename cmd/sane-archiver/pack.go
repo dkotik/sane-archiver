@@ -5,7 +5,7 @@ import (
 	"bufio"
 	"encoding/hex"
 	"fmt"
-	"io/ioutil"
+
 	"log"
 	"os"
 	"path/filepath"
@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/alecthomas/kong"
-	"golang.org/x/crypto/ssh/terminal"
+	"golang.org/x/term"
 )
 
 type packTask struct {
@@ -53,7 +53,7 @@ func (t *packTask) Run(ctx *kong.Context) error {
 	}
 	if t.Key == "" {
 		fmt.Println(`Please enter public key (-k) to create encrypted archive:`)
-		bytePassword, err := terminal.ReadPassword(int(syscall.Stdin))
+		bytePassword, err := term.ReadPassword(int(syscall.Stdin))
 		if err != nil {
 			return err
 		}
@@ -81,7 +81,7 @@ func (t *packTask) Run(ctx *kong.Context) error {
 			outputDir, t.Warn)
 	}
 
-	tmpfile, err := ioutil.TempFile(outputDir, ".sane-archiver-*.tmp")
+	tmpfile, err := os.CreateTemp(outputDir, ".sane-archiver-*.tmp")
 	if err != nil {
 		return err
 	}

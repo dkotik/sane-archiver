@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -14,7 +15,7 @@ type SaneDirectoryWalker struct {
 	Dryrun, Master bool
 }
 
-func (d *SaneDirectoryWalker) signal(message string, args ...interface{}) {
+func (d *SaneDirectoryWalker) signal(message string, args ...any) {
 	message = fmt.Sprintf(` @%s %s`, d.Target, message)
 	if d.Dryrun {
 		message = `DRYRUN >` + message
@@ -28,10 +29,8 @@ func (d *SaneDirectoryWalker) getGitBranches(p string) ([]string, error) {
 		return l, err
 	}
 	if d.Master {
-		for _, branch := range l {
-			if branch == `master` {
-				return []string{`master`}, nil
-			}
+		if slices.Contains(l, `master`) {
+			return []string{`master`}, nil
 		}
 		d.signal(`Skipping directory <%s> because it does not have a master branch.`, p, l)
 		return []string{}, nil

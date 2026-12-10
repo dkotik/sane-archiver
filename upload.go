@@ -1,6 +1,7 @@
 package archiver
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net/url"
@@ -8,64 +9,93 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/credentials"
-	"github.com/aws/aws-sdk-go/aws/session"
-	"github.com/aws/aws-sdk-go/service/s3/s3manager"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/retry"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
 )
 
 // ErrS3URLError is a generic message indicating that provided S3 URL is improper.
 var ErrS3URLError = errors.New(`provided S3 URL does not follow the proper format: s3://<credentialID>:<credentialSecret>@<awsRegion>/<bucket>/<path>`)
 
-// UploadS3 pushes one file to AWS S3 bucket.
-func UploadS3(file string, URL string) error {
-	if strings.HasSuffix(URL, `/`) {
-		URL += filepath.Base(file)
+type s3UploadTarget struct {
+	region    string
+	accessKey string
+	secretKey string
+	bucket    string
+	key       string
+}
+
+func parseS3UploadTarget(rawURL string) (s3UploadTarget, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return s3UploadTarget{}, err
 	}
-	u, err := url.Parse(URL)
+	if u.Scheme != `s3` || u.User == nil {
+		return s3UploadTarget{}, ErrS3URLError
+	}
+	password, ok := u.User.Password()
+	if !ok {
+		return s3UploadTarget{}, ErrS3URLError
+	}
+
+	bucket, key, ok := strings.Cut(strings.TrimPrefix(u.Path, `/`), `/`)
+	if !ok || bucket == `` || key == `` {
+		return s3UploadTarget{}, ErrS3URLError
+	}
+
+	return s3UploadTarget{
+		region:    u.Host,
+		accessKey: u.User.Username(),
+		secretKey: password,
+		bucket:    bucket,
+		key:       key,
+	}, nil
+}
+
+// UploadS3 pushes one file to AWS S3 bucket.
+func UploadS3(file string, rawURL string) error {
+	if strings.HasSuffix(rawURL, `/`) {
+		rawURL += filepath.Base(file)
+	}
+	target, err := parseS3UploadTarget(rawURL)
 	if err != nil {
 		return err
 	}
-	i := strings.Index(u.Path, "/")
-	password, ok := u.User.Password()
-	if u.Scheme != `s3` || i == -1 || u.User == nil || !ok {
-		return ErrS3URLError
-	}
-	bucketName, keyName := u.Path[:i+1], u.Path[i+1:]
 
-	// user := &u.User
-	retries := 3
-	sess, err := session.NewSession(&aws.Config{
-		Region:      aws.String(u.Host),
-		Credentials: credentials.NewStaticCredentials(u.User.Username(), password, ""),
-		MaxRetries:  &retries,
-	})
-	if err != nil {
-		return ErrS3URLError
-	}
 	handle, err := os.Open(file)
 	if err != nil {
 		return err
 	}
 	defer handle.Close()
-	uploader := s3manager.NewUploader(sess)
-	upParams := &s3manager.UploadInput{
-		Bucket: &bucketName,
-		Key:    &keyName,
-		Body:   handle,
+
+	cfg, err := config.LoadDefaultConfig(
+		context.Background(),
+		config.WithRegion(target.region),
+		config.WithCredentialsProvider(aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(target.accessKey, target.secretKey, ``))),
+		config.WithRetryer(func() aws.Retryer {
+			return retry.AddWithMaxAttempts(retry.NewStandard(), 4)
+		}),
+	)
+	if err != nil {
+		return err
 	}
-	// Perform an upload.
-	_, err = uploader.Upload(upParams)
-	// spew.Dump(result)
-	// Perform upload with options different than the those in the Uploader.
-	// result, err := uploader.Upload(upParams, func(u *s3manager.Uploader) {
-	// 	u.PartSize = 10 * 1024 * 1024 // 10MB part size
-	// 	u.LeavePartsOnError = true    // Don't delete the parts if the upload fails.
-	// })
+
+	uploader := transfermanager.NewFromConfig(cfg, func(options *transfermanager.Options) {
+		options.Concurrency = 5
+		options.PartSizeBytes = 5 * 1024 * 1024
+		options.MultipartUploadThreshold = 5 * 1024 * 1024
+	})
+	_, err = uploader.UploadObject(context.Background(), &transfermanager.UploadObjectInput{
+		Bucket: aws.String(target.bucket),
+		Key:    aws.String(target.key),
+		Body:   handle,
+	})
 	if err == nil {
-		log.Printf("[S3] Successfully uploaded %s to %s.", file, u.Path)
+		log.Printf("[S3] Successfully uploaded %s to %s/%s.", file, target.bucket, target.key)
 	} else {
-		log.Printf("[S3] There was an error uploading %s to %s: %s.", file, u.Path, err.Error())
+		log.Printf("[S3] There was an error uploading %s to %s/%s: %s.", file, target.bucket, target.key, err.Error())
 	}
 	return err
 }

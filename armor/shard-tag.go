@@ -3,8 +3,7 @@ package armor
 import (
 	"encoding/binary"
 	"errors"
-	"math/rand"
-	"time"
+	"math/rand/v2"
 )
 
 const (
@@ -15,7 +14,7 @@ const (
 	shardTagBlockSequencePosition       = shardTagPaddingPosition + 2
 	shardTagShardSequencePosition       = shardTagBlockSequencePosition + 8
 	shardTagChecksumPosition            = shardTagShardSequencePosition + 2
-	shardTagSize                        = shardTagChecksumPosition + 4 // should be 24b
+	shardTagSize                        = shardTagChecksumPosition + 4
 )
 
 // ShardTag holds the all the neccessary hints to perform full data reconstruction.
@@ -30,10 +29,9 @@ type ShardTag struct {
 }
 
 // Differentiate fills the block differentiator with random bytes.
-func (t *ShardTag) Differentiate() (err error) {
-	rand.Seed(time.Now().UnixNano())
-	_, err = rand.Read(t.BlockDifferentiator[:])
-	return
+func (t *ShardTag) Differentiate() error {
+	binary.BigEndian.PutUint32(t.BlockDifferentiator[:], rand.Uint32())
+	return nil
 }
 
 func (t *ShardTag) Write(b []byte) (n int, err error) {
@@ -44,8 +42,9 @@ func (t *ShardTag) Write(b []byte) (n int, err error) {
 	copy(b[shardTagBlockDifferentiatorPosition:shardTagRequiredShardsPosition], t.BlockDifferentiator[:])
 	b[shardTagRequiredShardsPosition] = byte(t.RequiredShards)
 	b[shardTagRedundantShardsPosition] = byte(t.RedundantShards)
-	b[shardTagPaddingPosition] = byte(t.Padding)
+	binary.BigEndian.PutUint16(b[shardTagPaddingPosition:shardTagBlockSequencePosition], t.Padding)
 	binary.BigEndian.PutUint64(b[shardTagBlockSequencePosition:shardTagShardSequencePosition], t.BlockSequence)
 	binary.BigEndian.PutUint16(b[shardTagShardSequencePosition:shardTagChecksumPosition], t.ShardSequence)
-	return 0, nil
+	copy(b[shardTagChecksumPosition:shardTagSize], Hash(b[:shardTagChecksumPosition]))
+	return shardTagSize, nil
 }

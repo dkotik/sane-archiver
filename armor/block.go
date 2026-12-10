@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"hash/crc32"
+	"io"
 )
 
 const (
@@ -20,18 +21,25 @@ type Block struct {
 	Index  int
 }
 
-// Write ignores any additional data written past the available byte space.
+// Write appends data up to the block's payload limit.
 func (b *Block) Write(data []byte) (n int, err error) {
-	n = copy(b.Body[b.Length:], data)
+	if b.Length < 0 || b.Length > blockSize {
+		return 0, fmt.Errorf("invalid block length %d", b.Length)
+	}
+	n = copy(b.Body[b.Length:blockSize], data)
 	b.Length += n
-	return
+	if n < len(data) {
+		return n, io.ErrShortWrite
+	}
+	return n, nil
 }
 
 // Seal writes meta tag bytes to the tail. Adds a full checksum to the very end.
 func (b *Block) Seal(withMetaTag []byte) {
-	copy(b.Body[blockSize-MetaTagTotalLength:], withMetaTag)
-	copy(b.Body[blockSize-blockHashSize:],
-		ChecksumCompute(b.Body[:blockSize-blockHashSize]))
+	clear(b.Body[blockSize:])
+	copy(b.Body[blockSize:], withMetaTag)
+	checksumStart := blockSize + metaTagPositionChecksum
+	copy(b.Body[checksumStart:], ChecksumCompute(b.Body[:checksumStart]))
 	// version|sequence|required|redundant|padding|checksum
 	// metaTagPositionVersionNumber   = 0
 	// metaTagPositionSequenceNumber  = metaTagPositionVersionNumber + blockHashSize
@@ -43,8 +51,8 @@ func (b *Block) Seal(withMetaTag []byte) {
 
 // IsValid returns true if the hash value matches the body.
 func (b *Block) IsValid() bool {
-	return 0 == bytes.Compare(
-		b.Body[blockSize:], ChecksumCompute(b.Body[:blockSize]))
+	checksumStart := blockSize + metaTagPositionChecksum
+	return bytes.Equal(b.Body[checksumStart:], ChecksumCompute(b.Body[:checksumStart]))
 }
 
 // IsSibling returns true if two blocks found next to each other belong together.
@@ -68,6 +76,6 @@ func (b *Block) IsSibling(a *Block) bool {
 
 func (b *Block) String() string {
 	return fmt.Sprintf("Block#%x@%d-%d",
-		b.Body[blockSize+metaTagPositionChecksum:blockSize+metaTagPositionChecksum+blockHashSize],
+		b.Body[blockSize+metaTagPositionChecksum:blockSize+MetaTagTotalLength],
 		b.Index, b.Index+b.Length) // byte range within the file
 }

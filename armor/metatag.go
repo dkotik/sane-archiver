@@ -6,6 +6,12 @@ import (
 )
 
 const (
+	// Version identifies the on-disk shard metadata format.
+	Version uint8 = 1
+
+	// ReedSolomonMetaBinaryLength is the size of sequence, shard-count, and padding metadata.
+	ReedSolomonMetaBinaryLength = 5
+
 	shardLimit = 256 // tied to Block.order and klauspost/reedsolomon limit
 
 	// version|required|redundant|padding|sequence|checksum

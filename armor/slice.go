@@ -1,5 +1,10 @@
 package armor
 
+import (
+	"errors"
+	"io"
+)
+
 // SliceType provides a hint as to how the Slice should be processed.
 type SliceType uint8
 
@@ -15,7 +20,24 @@ type Slice struct {
 	Length int                  // contents length
 }
 
+// Write appends data to the slice. A short write marks the slice invalid by
+// advancing Length past the available buffer, so callers can detect overflow.
+func (s *Slice) Write(data []byte) (int, error) {
+	if s.Length < 0 || s.Length > len(s.Body) {
+		return 0, errors.New("invalid slice length")
+	}
+	n := copy(s.Body[s.Length:], data)
+	s.Length += len(data)
+	if n != len(data) {
+		return n, io.ErrShortWrite
+	}
+	return n, nil
+}
+
 // WriteChecksum adds a checksum to the body. If there is not enough space in the buffer, the Slice will overrun in length and will be marked as invalid.
 func (s *Slice) WriteChecksum() {
-	s.Write(Hash(s.Body[:s.Length]))
+	if s.Length < 0 || s.Length > len(s.Body) {
+		return
+	}
+	_, _ = s.Write(Hash(s.Body[:s.Length]))
 }

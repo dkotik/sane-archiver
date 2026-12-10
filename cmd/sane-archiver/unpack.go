@@ -10,7 +10,7 @@ import (
 	"syscall"
 
 	"github.com/alecthomas/kong"
-	"golang.org/x/crypto/ssh/terminal"
+	"golang.org/x/term"
 )
 
 type unpackTask struct {
@@ -23,7 +23,7 @@ type unpackTask struct {
 func (c *unpackTask) Run(ctx *kong.Context) error {
 	if c.Key == "" {
 		fmt.Println(`Please enter private key (-k) to decrypt target archives:`)
-		bytePassword, err := terminal.ReadPassword(int(syscall.Stdin))
+		bytePassword, err := term.ReadPassword(int(syscall.Stdin))
 		if err != nil {
 			return err
 		}
